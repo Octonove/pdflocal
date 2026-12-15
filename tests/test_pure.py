@@ -92,6 +92,34 @@ def test_merge(sample_pdf, tmp_path):
     assert pdfops.page_count(out) == 6
 
 
+def test_output_keeps_previous_results(tmp_path, sample_pdf, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    from pdflocal import app
+
+    ui = SimpleNamespace(cfg=SimpleNamespace(output_dir=str(tmp_path)))
+    for name in ("informe.final.pdf", "notas.txt"):
+        first = Path(app.App._out(ui, name))
+        first.write_text("anterior")
+        second = Path(app.App._out(ui, name))
+        assert second.name == f"{first.stem} (2){first.suffix}"
+        second.touch()
+        assert Path(app.App._out(ui, name)).name == f"{first.stem} (3){first.suffix}"
+        assert first.read_text() == "anterior"
+
+    folder = "informe.v2_paginas"
+    (tmp_path / folder).mkdir()
+    out = app.App._out(ui, folder, folder=True)
+    assert Path(out).name == folder + " (2)"
+    files = pdfops.split_each_page(sample_pdf, out)
+    opened = []
+    ui._open_folder = opened.append
+    ui._set_status = lambda msg: None
+    monkeypatch.setattr(app.messagebox, "askyesno", lambda *args: True)
+    app.App._done_toast(ui, files)
+    assert opened == [Path(out)]
+
+
 def test_extract_pages(sample_pdf, tmp_path):
     out = str(tmp_path / "ext.pdf")
     pdfops.extract_pages(sample_pdf, out, "1-2")

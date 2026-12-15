@@ -1,32 +1,24 @@
-# Genera el instalador unico de PDFLocal con Inno Setup (requiere ISCC.exe).
-#
-# Por defecto RECONSTRUYE el dist (build.ps1). Usa -SkipBuild para reutilizar uno
-# fresco. La version se toma de pdflocal\__init__.py (APP_VERSION): fuente unica.
+# Genera el instalador de PDFLocal con Inno Setup. Reconstruye el dist por
+# defecto; -SkipBuild lo reutiliza. Version = APP_VERSION (fuente unica).
 param([switch]$SkipBuild)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-
 $distExe = Join-Path $root "dist\PDFLocal\PDFLocal.exe"
+
 if ($SkipBuild -and (Test-Path $distExe)) {
-    Write-Host "Reutilizando dist existente (-SkipBuild)." -ForegroundColor DarkGray
+    Write-Host "Reutilizando dist (-SkipBuild)." -ForegroundColor DarkGray
 } else {
-    Write-Host "== Reconstruyendo dist (build.ps1) ==" -ForegroundColor Cyan
     & (Join-Path $PSScriptRoot "build.ps1")
     if ($LASTEXITCODE -ne 0) { Write-Host "Fallo el build." -ForegroundColor Red; exit 1 }
 }
-if (-not (Test-Path $distExe)) {
-    Write-Host "No existe el dist tras el build; abortando." -ForegroundColor Red; exit 1
-}
+if (-not (Test-Path $distExe)) { Write-Host "No existe el dist; abortando." -ForegroundColor Red; exit 1 }
 
 $initPy = Join-Path $root "pdflocal\__init__.py"
 $m = Select-String -Path $initPy -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
-if (-not $m) {
-    Write-Host "ERROR: no se encontro APP_VERSION en $initPy." -ForegroundColor Red
-    exit 1
-}
+if (-not $m) { Write-Host "ERROR: no se encontro APP_VERSION." -ForegroundColor Red; exit 1 }
 $ver = $m.Matches[0].Groups[1].Value
-Write-Host "Version (APP_VERSION): $ver" -ForegroundColor Green
+Write-Host "Version: $ver" -ForegroundColor Green
 
 $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) {
@@ -37,16 +29,22 @@ if (-not $iscc) {
     }
 }
 if (-not $iscc) {
-    Write-Host "No se encontro Inno Setup (ISCC.exe). Instalalo con:" -ForegroundColor Red
-    Write-Host "  winget install JRSoftware.InnoSetup --source winget"
+    Write-Host "No se encontro Inno Setup (ISCC.exe). winget install JRSoftware.InnoSetup" -ForegroundColor Red
     exit 1
 }
-
-Write-Host "Compilando instalador con: $iscc" -ForegroundColor Cyan
-& $iscc "/DMyAppVersion=$ver" (Join-Path $PSScriptRoot "PDFLocal.iss")
-if ($LASTEXITCODE -eq 0) {
-    Write-Host "`nInstalador: $(Join-Path $root ("installer\PDFLocal-Setup-$ver.exe"))" -ForegroundColor Green
-} else {
-    Write-Host "Fallo la creacion del instalador (codigo $LASTEXITCODE)." -ForegroundColor Red
+# Se compila a una carpeta TEMPORAL (via /O) porque el Windows Search Indexer
+# bloquea intermitentemente la carpeta de salida bajo el perfil e Inno falla con
+# "EndUpdateResource failed (110)". Luego se mueve a installer\.
+$tmpOut = Join-Path $env:TEMP "PDFLocal_setup_build"
+New-Item -ItemType Directory -Force -Path $tmpOut | Out-Null
+& $iscc "/DMyAppVersion=$ver" "/O$tmpOut" (Join-Path $PSScriptRoot "PDFLocal.iss")
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Fallo el instalador (codigo $LASTEXITCODE)." -ForegroundColor Red
     exit $LASTEXITCODE
 }
+$built = Join-Path $tmpOut "PDFLocal-Setup-$ver.exe"
+$installerDir = Join-Path $root "installer"
+New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
+$out = Join-Path $installerDir "PDFLocal-Setup-$ver.exe"
+Move-Item -Force -Path $built -Destination $out
+Write-Host "`nInstalador: $out" -ForegroundColor Green

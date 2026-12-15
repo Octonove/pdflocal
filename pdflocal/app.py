@@ -99,19 +99,19 @@ class App(tk.Tk):
         self.nb.add(tab, text="🧰 Herramientas")
         tools = [
             ("🔗  Unir PDFs", self._t_merge, False),
-            ("✂  Dividir (1 archivo por pagina)", self._t_split, True),
-            ("📑  Extraer paginas…", self._t_extract, True),
-            ("🗑  Borrar paginas…", self._t_delete, True),
-            ("🔄  Rotar paginas…", self._t_rotate, True),
+            ("✂  Dividir por página", self._t_split, True),
+            ("📑  Extraer páginas…", self._t_extract, True),
+            ("🗑  Borrar páginas…", self._t_delete, True),
+            ("🔄  Rotar páginas…", self._t_rotate, True),
             ("🗜  Comprimir", self._t_compress, True),
-            ("🔒  Proteger con contrasena…", self._t_encrypt, True),
-            ("🔓  Quitar contrasena…", self._t_decrypt, True),
-            ("🖼  Imagenes → PDF…", self._t_img2pdf, False),
-            ("📤  PDF → Imagenes…", self._t_pdf2img, True),
+            ("🔒  Poner contraseña…", self._t_encrypt, True),
+            ("🔓  Quitar contraseña…", self._t_decrypt, True),
+            ("🖼  Imágenes → PDF…", self._t_img2pdf, False),
+            ("📤  PDF → Imágenes…", self._t_pdf2img, True),
             ("💧  Marca de agua…", self._t_watermark, True),
-            ("🖋  Sello de imagen (visual)…", self._t_sign, True),
-            ("🔏  Firmar con certificado digital…", self._t_sign_cert, True),
-            ("✔  Comprobar firmas digitales", self._t_verify_sign, True),
+            ("🖋  Sello de imagen…", self._t_sign, True),
+            ("🔏  Firmar con certificado…", self._t_sign_cert, True),
+            ("✔  Comprobar firmas", self._t_verify_sign, True),
             ("🏷  Editar metadatos…", self._t_metadata, True),
             ("🔎  OCR (PDF escaneado)", self._t_ocr, True),
         ]
@@ -121,15 +121,17 @@ class App(tk.Tk):
                            command=lambda c=cmd, n=needs_doc: self._tool(c, n))
             b.grid(row=i // cols, column=i % cols, sticky="ew", padx=4, pady=4)
         for c in range(cols):
-            tab.columnconfigure(c, weight=1)
-        ttk.Label(tab, text="Las funciones marcadas usan el PDF abierto. Los resultados se guardan en "
-                  "tu carpeta de salida.", style="CardMuted.TLabel", wraplength=560,
-                  justify="left").grid(row=99, column=0, columnspan=cols, sticky="w", pady=(12, 0))
-        ttk.Button(tab, text="Cambiar carpeta de salida…", command=self._choose_outdir).grid(
-            row=100, column=0, sticky="w", pady=(6, 0))
-        self.lbl_out = ttk.Label(tab, text="", style="CardMuted.TLabel", wraplength=560,
-                                 justify="left")
-        self.lbl_out.grid(row=101, column=0, columnspan=cols, sticky="w")
+            tab.columnconfigure(c, weight=1, uniform="tools")
+        footer = ttk.Frame(tab)
+        footer.grid(row=100, column=0, columnspan=cols, sticky="ew", padx=4, pady=(8, 0))
+        ttk.Button(footer, text="Cambiar carpeta…", command=self._choose_outdir).pack(side="right")
+        ttk.Label(footer, text="Salida").pack(side="left")
+        self.out_path = tk.StringVar()
+        ttk.Entry(footer, textvariable=self.out_path, state="readonly").pack(
+            side="left", fill="x", expand=True, padx=8)
+        ttk.Label(tab, text="Los nombres repetidos se numeran para conservar los archivos anteriores.",
+                  style="CardMuted.TLabel", wraplength=520).grid(
+            row=101, column=0, columnspan=cols, sticky="w", padx=4)
         self._refresh_outlabel()
 
     def _build_text_tab(self) -> None:
@@ -255,7 +257,7 @@ class App(tk.Tk):
         widget.insert("1.0", content)
 
     def _refresh_outlabel(self) -> None:
-        self.lbl_out.config(text=f"Carpeta de salida: {self.cfg.output_dir}")
+        self.out_path.set(self.cfg.output_dir)
 
     def _choose_outdir(self) -> None:
         d = filedialog.askdirectory(title="Carpeta donde guardar los resultados",
@@ -265,16 +267,23 @@ class App(tk.Tk):
             save_config(self.cfg)
             self._refresh_outlabel()
 
-    def _out(self, name: str) -> str:
-        Path(self.cfg.output_dir).mkdir(parents=True, exist_ok=True)
-        return str(Path(self.cfg.output_dir) / name)
+    def _out(self, name: str, *, folder: bool = False) -> str:
+        target = Path(self.cfg.output_dir) / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        stem, suffix = (name, "") if folder else (target.stem, target.suffix)
+        candidate = target
+        number = 2
+        while os.path.lexists(candidate):
+            candidate = target.with_name(f"{stem} ({number}){suffix}")
+            number += 1
+        return str(candidate)
 
     def _stem(self) -> str:
         return Path(self.current_pdf).stem if self.current_pdf else "documento"
 
-    def _open_folder(self) -> None:
+    def _open_folder(self, folder: Path) -> None:
         try:
-            os.startfile(self.cfg.output_dir)
+            os.startfile(folder)
         except OSError:
             pass
 
@@ -299,7 +308,7 @@ class App(tk.Tk):
                 self._post(lambda: self._async_ok(res, on_done))
             except Exception as exc:  # noqa: BLE001
                 logger.exception("operacion fallo")
-                self._post(lambda: self._async_err(exc))
+                self._post(lambda error=exc: self._async_err(error))
         threading.Thread(target=runner, daemon=True).start()
 
     def _post(self, fn) -> None:
@@ -343,13 +352,18 @@ class App(tk.Tk):
     def _done_toast(self, path_or_list) -> None:
         if isinstance(path_or_list, list):
             n = len(path_or_list)
-            self._set_status(f"Listo: {n} archivo(s) en {self.cfg.output_dir}")
-            msg = f"Generados {n} archivos en:\n{self.cfg.output_dir}\n\nAbrir la carpeta?"
+            if not n:
+                self._set_status("No se generaron archivos.")
+                return
+            folder = Path(path_or_list[0]).parent
+            self._set_status(f"Listo: {n} archivo(s) en {folder}")
+            msg = f"Generados {n} archivos en:\n{folder}\n\n¿Abrir la carpeta?"
         else:
+            folder = Path(path_or_list).parent
             self._set_status(f"Listo: {path_or_list}")
-            msg = f"Guardado:\n{path_or_list}\n\nAbrir la carpeta?"
+            msg = f"Guardado:\n{path_or_list}\n\n¿Abrir la carpeta?"
         if messagebox.askyesno(APP_NAME, msg):
-            self._open_folder()
+            self._open_folder(folder)
 
     # -------------------------------------------------------------- TOOLS
     def _t_merge(self) -> None:
@@ -365,7 +379,7 @@ class App(tk.Tk):
         self._run_async(lambda: pdfops.merge(paths, out), self._done_toast, "Uniendo PDFs…")
 
     def _t_split(self) -> None:
-        outdir = self._out(f"{self._stem()}_paginas")
+        outdir = self._out(f"{self._stem()}_paginas", folder=True)
         self._run_async(lambda: pdfops.split_each_page(self.current_pdf, outdir),
                         self._done_toast, "Dividiendo…")
 
@@ -457,7 +471,7 @@ class App(tk.Tk):
                                 f"Despues: {fmt(res['despues'])}\n"
                                 f"Ahorro: {res['ahorro_pct']}%{extra}\n\n{out}")
             if messagebox.askyesno(APP_NAME, "Abrir la carpeta?"):
-                self._open_folder()
+                self._open_folder(Path(out).parent)
         self._run_async(lambda: pdfops.compress(self.current_pdf, out, nivel),
                         done, "Comprimiendo…")
 
@@ -495,7 +509,7 @@ class App(tk.Tk):
                                       parent=self, initialvalue=150, minvalue=36, maxvalue=400)
         if not dpi:
             return
-        outdir = self._out(f"{self._stem()}_imagenes")
+        outdir = self._out(f"{self._stem()}_imagenes", folder=True)
         self._run_async(lambda: pdfops.pdf_to_images(self.current_pdf, outdir, dpi=dpi),
                         self._done_toast, "Exportando imagenes…")
 

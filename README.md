@@ -24,6 +24,8 @@ Or in USDC. Send **USDC only** and **only on the network shown**; on any other n
 
 ## Features
 
+Repeated exports get numbered names such as `unido (2).pdf`. This also applies to folders created when splitting a PDF or exporting images.
+
 - Merge, split, reorder and **compress** PDFs
 - **Digital signature** with your own certificate
 - OCR for scanned documents

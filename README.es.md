@@ -24,6 +24,8 @@ Descarga **directa** del instalador, sin registro. También puedes ver la [últi
 
 ## Funciones
 
+Si el nombre de salida ya existe, la aplicación añade un número como `unido (2).pdf`. También numera las carpetas al dividir un PDF o exportar imágenes.
+
 - **Páginas**: unir PDFs, dividir, extraer/eliminar páginas, rotar, reordenar.
 - **Convertir**: PDF → imágenes, imágenes → PDF.
 - **Comprimir** con 3 niveles (ligera/media/fuerte): remuestrea y recomprime las imágenes — ahorros reales del 80-95% en PDFs escaneados o de diseño; nunca deja el archivo más grande que el original.
